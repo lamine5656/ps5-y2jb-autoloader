@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.3.2-l92 (HyperHEN bundled, direct load)
+- `HyperHEN.elf` (v1.1.1) is now part of the update package, so the console has no need for a copy on USB or in `/data`
+- `autoload.js` sends `HyperHEN.elf` straight to elfldr (127.0.0.1:9021). No `autoload.txt`, no unified autoloader ELF, no second stage
+- Faster boot: one socket connect and one file write instead of writing a config, sending a 2.9 MB autoloader, then waiting for the app to close
+- Smaller update package: the unused unified autoloader ELF is no longer downloaded or bundled
+- No `pldmgr.elf` anymore: HyperHEN is the only payload
+
 ## v1.3.1-l92 (faster boot)
 - The app no longer spends seconds black before it closes: the icon/art sync (~10 MB of reads and compares) now runs only right after a Y2JB update, not on every boot
 - Removed the two appmeta/splash diagnostic directory listings that ran on every boot

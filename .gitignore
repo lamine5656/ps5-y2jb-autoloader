@@ -7,3 +7,6 @@ build_dir/
 download0.dat
 download0/
 y2jb_update/
+
+src/HyperHEN.elf
+src/ps5-unified-autoloader.elf

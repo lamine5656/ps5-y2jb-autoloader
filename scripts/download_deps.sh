@@ -67,17 +67,15 @@ ELFLDR_URL=$(resolve_dep_release_url "third_party/ps5-elfldr" "itsPLK/ps5-elfldr
 echo "Resolving release URL for pinned ps5-kexp..."
 KEXP_URL=$(resolve_dep_release_url "third_party/ps5-kexp" "itsPLK/ps5-kexp" '\.bin')
 
-echo "Resolving release URL for pinned ps5-unified-autoloader..."
-AUTOLOADER_URL=$(resolve_dep_release_url "third_party/ps5-unified-autoloader" "itsPLK/ps5-unified-autoloader" '\.elf')
+# HyperHEN.elf is the only payload; it is loaded directly by autoload.js.
+HYPERHEN_URL="https://github.com/lamine5656/HYL92/releases/download/v1.1.1/HyperHEN.elf"
 
 ELFLDR_VER=$(echo "$ELFLDR_URL" | grep -oE 'download/[^/]+' | cut -d'/' -f2)
 KEXP_VER=$(echo "$KEXP_URL" | grep -oE 'download/[^/]+' | cut -d'/' -f2)
-AUTOLOADER_VER=$(echo "$AUTOLOADER_URL" | grep -oE 'download/[^/]+' | cut -d'/' -f2)
 
 if [ "${GITHUB_OUTPUT:-}" ]; then
     echo "elfldr_ver=${ELFLDR_VER}" >> "$GITHUB_OUTPUT"
     echo "kexp_ver=${KEXP_VER}" >> "$GITHUB_OUTPUT"
-    echo "unified_autoloader_ver=${AUTOLOADER_VER}" >> "$GITHUB_OUTPUT"
 fi
 
 # Clean old dependency files
@@ -87,10 +85,11 @@ rm -f "$DEST_DIR"/elfldr-ps5-*.elf
 rm -f "$DEST_DIR"/kexp_v*.bin
 rm -f "$DEST_DIR"/elfldr*.elf
 rm -f "$DEST_DIR"/ps5-unified-autoloader*.elf
+rm -f "$DEST_DIR"/HyperHEN.elf
 
 ELFLDR_FILE="elfldr-ps5-${ELFLDR_VER}.elf"
 KEXP_FILE="kexp-${KEXP_VER}.bin"
-AUTOLOADER_FILE="ps5-unified-autoloader.elf"
+HYPERHEN_FILE="HyperHEN.elf"
 
 # Download assets
 echo "Downloading $ELFLDR_URL to $DEST_DIR/$ELFLDR_FILE..."
@@ -99,12 +98,18 @@ curl -L -o "$DEST_DIR/$ELFLDR_FILE" "$ELFLDR_URL"
 echo "Downloading $KEXP_URL to $DEST_DIR/$KEXP_FILE..."
 curl -L -o "$DEST_DIR/$KEXP_FILE" "$KEXP_URL"
 
-echo "Downloading $AUTOLOADER_URL to $DEST_DIR/$AUTOLOADER_FILE..."
-curl -L -o "$DEST_DIR/$AUTOLOADER_FILE" "$AUTOLOADER_URL"
+echo "Downloading $HYPERHEN_URL to $DEST_DIR/$HYPERHEN_FILE..."
+curl -L -f -o "$DEST_DIR/$HYPERHEN_FILE" "$HYPERHEN_URL"
+
+# Sanity check: a valid ELF starts with 0x7f 'E' 'L' 'F' and is a few MB.
+if [ ! -f "$DEST_DIR/$HYPERHEN_FILE" ] || ! head -c 4 "$DEST_DIR/$HYPERHEN_FILE" | grep -q $'\x7fELF'; then
+    echo "Error: $HYPERHEN_FILE is not a valid ELF file." >&2
+    exit 1
+fi
 
 echo "Successfully downloaded all dependencies!"
 echo "Dependency versions:"
 echo "  - elfldr: $ELFLDR_VER"
 echo "  - kexp: $KEXP_VER"
-echo "  - unified-autoloader: $AUTOLOADER_VER"
+echo "  - payload: $HYPERHEN_FILE"
 ls -la "$DEST_DIR"

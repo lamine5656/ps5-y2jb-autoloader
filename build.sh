@@ -46,25 +46,16 @@ build_source_deps() {
     KEXP_VER=$(git -C third_party/ps5-kexp describe --tags --always)
     cp third_party/ps5-kexp/build/kexp.bin "$DEST_DIR/kexp-${KEXP_VER}.bin"
 
-    echo "Building ps5-unified-autoloader..."
-    if [ ! -e "third_party/ps5-unified-autoloader/.git" ]; then
-        echo "Error: ps5-unified-autoloader submodule is not initialized. Please run: git submodule update --init --recursive" >&2
-        exit 1
-    fi
-    (cd third_party/ps5-unified-autoloader && ./build_release.sh -b)
-    AUTOLOADER_VER=$(git -C third_party/ps5-unified-autoloader describe --tags --always)
-    AUTOLOADER_ELF=$(ls third_party/ps5-unified-autoloader/autoloader_v*.elf 2>/dev/null | head -n 1)
-    if [ -z "$AUTOLOADER_ELF" ]; then
-        echo "Error: ps5-unified-autoloader build succeeded but no output ELF found." >&2
-        exit 1
-    fi
     rm -f "$DEST_DIR"/ps5-unified-autoloader*.elf
-    cp "$AUTOLOADER_ELF" "$DEST_DIR/ps5-unified-autoloader.elf"
+
+    if [ ! -f "$DEST_DIR/HyperHEN.elf" ]; then
+        echo "Error: src/HyperHEN.elf is missing. Run ./scripts/download_deps.sh first." >&2
+        exit 1
+    fi
 
     if [ "${GITHUB_OUTPUT:-}" ]; then
         echo "elfldr_ver=${ELFLDR_VER}" >> "$GITHUB_OUTPUT"
         echo "kexp_ver=${KEXP_VER}" >> "$GITHUB_OUTPUT"
-        echo "unified_autoloader_ver=${AUTOLOADER_VER}" >> "$GITHUB_OUTPUT"
     fi
     
     echo "Source build complete."
@@ -85,13 +76,13 @@ else
     # Auto mode: check if binaries exist
     HAS_KEXP=$(ls "$DEST_DIR"/kexp-*.bin 2>/dev/null | head -n 1)
     HAS_ELFLDR=$(ls "$DEST_DIR"/elfldr-ps5-*.elf 2>/dev/null | head -n 1)
-    HAS_AUTOLOADER=$(ls "$DEST_DIR"/ps5-unified-autoloader.elf 2>/dev/null | head -n 1)
+    HAS_HYPERHEN=$(ls "$DEST_DIR"/HyperHEN.elf 2>/dev/null | head -n 1)
     
-    if [ -n "$HAS_KEXP" ] && [ -n "$HAS_ELFLDR" ] && [ -n "$HAS_AUTOLOADER" ]; then
+    if [ -n "$HAS_KEXP" ] && [ -n "$HAS_ELFLDR" ] && [ -n "$HAS_HYPERHEN" ]; then
         echo "Dependencies already present."
     else
         # If submodules checked out, build from source
-        if [ -e "third_party/ps5-elfldr/.git" ] && [ -e "third_party/ps5-kexp/.git" ] && [ -e "third_party/ps5-unified-autoloader/.git" ]; then
+        if [ -e "third_party/ps5-elfldr/.git" ] && [ -e "third_party/ps5-kexp/.git" ]; then
             build_source_deps
         else
             download_prebuilt_deps
