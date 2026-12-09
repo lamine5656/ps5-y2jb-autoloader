@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.3.4-l92 (no more black screen)
+- The black screen now ends at once. `autoload.js` sends only a file path to elfldr (about 70 bytes) and elfldr reads `HyperHEN.elf` itself. No 6.6 MB write from the app
+- YouTube closes the moment elfldr has spawned the payload (the connection closes at that exact point). The fixed 2.5 s wait is gone, so the console is back on the home screen with HyperHEN starting
+- Removed the duplicate send loop and the extra 100 ms retries. One connect, one small write, one close
+- If elfldr cannot read the path itself, the old whole-ELF send is kept as a fallback, so nothing breaks
+- On an exploit error, YouTube now closes after 0.3 s instead of 5 s
+
 ## v1.3.3-l92 (close YouTube after HyperHEN starts)
 - Fix: the screen stayed black and YouTube stayed open after the exploit. `autoload.js` now closes YouTube 2.5 s after `HyperHEN.elf` is sent, so HyperHEN shows its welcome screen without a manual close
 - If the payload could not be sent, YouTube is closed after 0.5 s instead, so the console returns to the home screen

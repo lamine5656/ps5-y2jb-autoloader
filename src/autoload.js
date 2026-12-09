@@ -1,14 +1,22 @@
-// Direct payload loader (L92 silent build)
-// Sends HyperHEN.elf straight to elfldr on 127.0.0.1:9021.
-// No autoload.txt, no unified autoloader ELF, no second stage.
+// Direct payload loader (L92 fast build)
+// Sends a file URI to elfldr on 127.0.0.1:9021 and lets elfldr read
+// HyperHEN.elf itself. No ELF transfer from this app, no autoload.txt.
+//
+// With "?pipe=0" elfldr keeps no extra handle on the socket, so the moment it
+// closes the connection the payload has been spawned. We close YouTube right
+// then: no fixed wait, no black screen to clear by hand.
 
 const HYPERHEN_NAME = "HyperHEN.elf";
 const ELFLDR_PORT = 9021;
-const LOADER_WAIT_TRIES = 200; // 200 x 25ms = up to 5s
-const CONNECT_RETRIES = 3;
-// Hold time before YouTube is closed: elfldr needs it to spawn HyperHEN.
-const KILL_DELAY_AFTER_SEND_MS = 2500;
-const KILL_DELAY_ON_FAIL_MS = 500;
+const CONNECT_WAIT_TRIES = 100; // 100 x 20ms = up to 2s
+const CONNECT_WAIT_SLEEP_MS = 20;
+const SPAWN_WAIT_TRIES = 300; // 300 x 5ms = up to 1.5s
+const SPAWN_WAIT_SLEEP_MS = 5;
+// Fallback only (elfldr could not read the file path): whole ELF over the socket.
+const FALLBACK_KILL_DELAY_MS = 2500;
+const FAIL_KILL_DELAY_MS = 300;
+const MSG_DONTWAIT = 0x80n;
+const RET_ERR = 0xffffffffffffffffn;
 
 function sceNetHtons(hostshort) {
   return ((hostshort & 0xff) << 8) | ((hostshort >> 8) & 0xff);
@@ -33,8 +41,8 @@ function read_file_to_buffer(path) {
   }
 
   const fd = syscall(SYSCALL.open, path_addr, O_RDONLY, 0n);
-  if (fd < 0n) {
-    throw new Error("read_file_to_buffer: open failed for " + path + " fd: " + toHex(fd));
+  if (fd === RET_ERR) {
+    throw new Error("read_file_to_buffer: open failed for " + path);
   }
 
   const file_buffer = malloc(BigInt(file_size));
@@ -60,10 +68,11 @@ function sleep(ms) {
 }
 
 function find_file(filename) {
+  const base = "/download0/cache/splash_screen/aHR0cHM6Ly93d3cueW91dHViZS5jb20vdHY=";
   const search = [
-    "/mnt/sandbox/" + TITLE_ID + "_000/download0/cache/splash_screen/aHR0cHM6Ly93d3cueW91dHViZS5jb20vdHY=/",
-    "/mnt/sandbox/" + TITLE_ID + "_001/download0/cache/splash_screen/aHR0cHM6Ly93d3cueW91dHViZS5jb20vdHY=/",
-    "/mnt/sandbox/" + TITLE_ID + "_002/download0/cache/splash_screen/aHR0cHM6Ly93d3cueW91dHViZS5jb20vdHY=/",
+    "/mnt/sandbox/" + TITLE_ID + "_000" + base + "/",
+    "/mnt/sandbox/" + TITLE_ID + "_001" + base + "/",
+    "/mnt/sandbox/" + TITLE_ID + "_002" + base + "/",
   ];
   for (const dir of search) {
     const path = dir + filename;
@@ -111,92 +120,99 @@ function make_sockaddr() {
   return sa;
 }
 
-// Wait for elfldr to accept a connection, then write the whole ELF in the
-// same connected socket. No extra ELF, no config file, one round trip.
-async function start_autoload() {
-  const payload_path = find_hyperhen();
-  if (!payload_path) {
-    await log("[-] " + HYPERHEN_NAME + " not found");
-    return;
+async function connect_elfldr(enable, sa) {
+  for (let i = 0; i < CONNECT_WAIT_TRIES; i++) {
+    const fd = syscall(SYSCALL.socket, AF_INET, SOCK_STREAM, 0n);
+    if (fd === RET_ERR) return RET_ERR;
+    syscall(SYSCALL.setsockopt, fd, SOL_SOCKET, SO_REUSEADDR, enable, 4n);
+    if (syscall(SYSCALL.connect, fd, sa, 16n) === 0n) return fd;
+    syscall(SYSCALL.close, fd);
+    await sleep(CONNECT_WAIT_SLEEP_MS);
+  }
+  return RET_ERR;
+}
+
+function send_all(fd, addr, len) {
+  let sent = 0n;
+  while (sent < len) {
+    const w = syscall(SYSCALL.write, fd, addr + sent, len - sent);
+    if (w === RET_ERR || w === 0n) return false;
+    sent += w;
+  }
+  return true;
+}
+
+// Fast path: send ~70 bytes instead of 6.6 MB, then wait for elfldr's close.
+async function load_via_uri(payload_path) {
+  const enable = malloc(4n);
+  write32(enable, 1n);
+  const sa = make_sockaddr();
+
+  const fd = await connect_elfldr(enable, sa);
+  if (fd === RET_ERR) return false;
+
+  const uri = "file:" + payload_path + "?pipe=0\n";
+  const uri_addr = alloc_string(uri);
+  let spawned = false;
+
+  if (send_all(fd, uri_addr, BigInt(uri.length))) {
+    const rbuf = malloc(64n);
+    for (let i = 0; i < SPAWN_WAIT_TRIES; i++) {
+      const n = syscall(SYSCALL.recvfrom, fd, rbuf, 64n, MSG_DONTWAIT, 0n, 0n);
+      if (n === 0n) {
+        spawned = true; // elfldr closed the socket: HyperHEN is spawned
+        break;
+      }
+      if (n !== RET_ERR) break; // elfldr sent an error text
+      await sleep(SPAWN_WAIT_SLEEP_MS);
+    }
   }
 
+  syscall(SYSCALL.close, fd);
+  return spawned;
+}
+
+// Fallback: elfldr could not open the path itself, so push the ELF bytes.
+async function send_elf_file(payload_path) {
   let payload;
   try {
     payload = read_file_to_buffer(payload_path);
   } catch (e) {
     await log("[-] Could not read " + payload_path + ": " + e.message);
-    return;
+    return false;
   }
 
   const enable = malloc(4n);
   write32(enable, 1n);
   const sa = make_sockaddr();
   const total = BigInt(payload.size);
-  let sent_ok = false;
 
-  for (let attempt = 0; attempt < LOADER_WAIT_TRIES; attempt++) {
-    const sockfd = syscall(SYSCALL.socket, AF_INET, SOCK_STREAM, 0n);
-    if (sockfd < 0n) break;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fd = await connect_elfldr(enable, sa);
+    if (fd === RET_ERR) return false;
+    const ok = send_all(fd, payload.buffer, total);
+    syscall(SYSCALL.close, fd);
+    if (ok) return true;
+    await sleep(50);
+  }
+  return false;
+}
 
-    syscall(SYSCALL.setsockopt, sockfd, SOL_SOCKET, SO_REUSEADDR, enable, 4n);
-    const connect_ret = syscall(SYSCALL.connect, sockfd, sa, 16n);
-    if (connect_ret !== 0n) {
-      syscall(SYSCALL.close, sockfd);
-      await sleep(25);
-      continue;
-    }
-
-    let sent = 0n;
-    let ok = true;
-    while (sent < total) {
-      const w = syscall(SYSCALL.write, sockfd, payload.buffer + sent, total - sent);
-      if (w <= 0n) {
-        ok = false;
-        break;
-      }
-      sent += w;
-    }
-    syscall(SYSCALL.close, sockfd);
-
-    if (ok && sent === total) {
-      sent_ok = true;
-      break;
-    }
-
-    // Partial send: retry the whole file on a fresh socket.
-    for (let i = 1; i < CONNECT_RETRIES && !sent_ok; i++) {
-      await sleep(100);
-      const fd2 = syscall(SYSCALL.socket, AF_INET, SOCK_STREAM, 0n);
-      if (fd2 < 0n) break;
-      syscall(SYSCALL.setsockopt, fd2, SOL_SOCKET, SO_REUSEADDR, enable, 4n);
-      if (syscall(SYSCALL.connect, fd2, sa, 16n) !== 0n) {
-        syscall(SYSCALL.close, fd2);
-        continue;
-      }
-      let off = 0n;
-      let good = true;
-      while (off < total) {
-        const w = syscall(SYSCALL.write, fd2, payload.buffer + off, total - off);
-        if (w <= 0n) {
-          good = false;
-          break;
-        }
-        off += w;
-      }
-      syscall(SYSCALL.close, fd2);
-      if (good && off === total) sent_ok = true;
-    }
-    break;
+async function start_autoload() {
+  const payload_path = find_hyperhen();
+  if (!payload_path) {
+    await log("[-] " + HYPERHEN_NAME + " not found");
+    await kill_youtube(FAIL_KILL_DELAY_MS);
+    return;
   }
 
-  if (sent_ok) {
+  if (await load_via_uri(payload_path)) {
     await log("[+] Loaded " + payload_path);
-  } else {
-    await log("[-] Could not send " + HYPERHEN_NAME + " to elfldr");
+    await kill_youtube(0); // payload spawned: leave the app at once
+    return;
   }
 
-  // HyperHEN runs in its own process but YouTube stays in front, so the screen
-  // stays black until the app closes. Close it now, as the old flow did.
-  // kill_youtube() sleeps first, so elfldr still has time to start the payload.
-  await kill_youtube(sent_ok ? KILL_DELAY_AFTER_SEND_MS : KILL_DELAY_ON_FAIL_MS);
+  const sent = await send_elf_file(payload_path);
+  await log(sent ? "[+] Loaded " + payload_path : "[-] Could not send " + HYPERHEN_NAME);
+  await kill_youtube(sent ? FALLBACK_KILL_DELAY_MS : FAIL_KILL_DELAY_MS);
 }

@@ -1035,7 +1035,7 @@ function trigger() {
     } catch (e) {                
         await log('EXCEPTION: ' + e.message);
         await log(e.stack);
-        await kill_youtube();
+        await kill_youtube(300);
     }
     
 })();
