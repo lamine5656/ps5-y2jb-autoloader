@@ -25,7 +25,11 @@ function alloc_string(str) {
     return addr;
 }
 
+// Silent build: system notifications are off. Set to true to bring them back.
+const NOTIFICATIONS_ENABLED = false;
+
 function send_notification(text) {
+    if (!NOTIFICATIONS_ENABLED) return;
     const notify_buffer_size = 0xc30n;
     const notify_buffer = malloc(Number(notify_buffer_size));
     const icon_uri = "cxml://psnotification/tex_icon_system";

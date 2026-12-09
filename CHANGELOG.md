@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.3.0-l92 (silent build + offline update)
+- Ported the Y2JB v1.3.8 offline update (offline Relapse KASLR leak, itsPLK v1.2.0) into this build
+- Updated `elfldr` to v0.28 and the unified autoloader ELF
+- Removed the whole UI: no HUD, no splash overlay, no progress bars. One click on the YouTube app runs the exploit straight through
+- Removed every system notification (set `NOTIFICATIONS_ENABLED = true` in `misc.js` to bring them back)
+- Faster boot: no log-server probe, no DOM paint per log line, no 700ms wait before the payload is sent, 25ms loader poll
+- Payloads: only `HyperHEN.elf` loads now. `pldmgr.elf` starts only when `ENABLE_PLDMGR = true` in `autoload.js`, or when you keep your own `autoload.txt`
+- Kernel exploit selection no longer needs a network connection: Relapse is used for fw 7.00-13.60 (except 9.05)
+
 ## v1.2.5-l92 (sync Y2JB v1.3.1)
 - Ported the Y2JB update into this build while keeping the custom HUD UI, icon0/background and pic1 flow intact
 - New: relapse kernel exploit now supports **firmware 11.40** (offsets block ported from Y2JB v1.3.1; repo `relapse.js` now byte-identical to the upstream merged build)
