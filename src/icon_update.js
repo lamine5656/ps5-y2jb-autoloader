@@ -270,9 +270,7 @@ async function start_icon_update() {
     }
   }
 
-  await list_dir_entries("/user/appmeta/" + get_title_id() + "/");
-  await list_dir_entries("/mnt/sandbox/" + get_title_id() + "_000/download0/cache/splash_screen/aHR0cHM6Ly93d3cueW91dHViZS5jb20vdHY=/");
-
+  // Diagnostics removed: the two directory listings cost a stat per entry on every boot.
   await updateIcon();
   await sync_appmeta_art("pic1.png");
 

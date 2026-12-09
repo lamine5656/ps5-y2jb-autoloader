@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.1-l92 (faster boot)
+- The app no longer spends seconds black before it closes: the icon/art sync (~10 MB of reads and compares) now runs only right after a Y2JB update, not on every boot
+- Removed the two appmeta/splash diagnostic directory listings that ran on every boot
+- `start_update()` returns whether an update was applied, so the boot path can skip the unused work
+
 ## v1.3.0-l92 (silent build + offline update)
 - Ported the Y2JB v1.3.8 offline update (offline Relapse KASLR leak, itsPLK v1.2.0) into this build
 - Updated `elfldr` to v0.28 and the unified autoloader ELF

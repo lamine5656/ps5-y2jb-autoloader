@@ -1023,8 +1023,12 @@ function trigger() {
             return;
         }
 
-        await start_update();
-        await start_icon_update();
+        // Only sync the custom icon/art when an update was just applied.
+        // The 4.6 MB art read + compare on every boot was costing seconds.
+        const update_applied = await start_update();
+        if (update_applied) {
+            await start_icon_update();
+        }
         await start_autoload();
 
 

@@ -730,6 +730,7 @@ async function updateIcon() {
   }
 
   async function update() {
+    let applied = false;
     const updatePath = find_update_file();
 
       if (!updatePath) {
@@ -788,6 +789,8 @@ async function updateIcon() {
                   await cleanUp(true);
               }
 
+              applied = true;
+
               // attempt to update the icon
               try {
                   await updateIcon();
@@ -798,6 +801,7 @@ async function updateIcon() {
               }
           }
       }
+    return applied;
   }
 
 
@@ -978,6 +982,6 @@ async function updateIcon() {
   }
 
   log("Y2JB Updater v" + Y2JB_UPDATER_VERSION + " by L92");
-  await update();
+  return await update();
 
 }
