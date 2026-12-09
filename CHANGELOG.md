@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.3-l92 (close YouTube after HyperHEN starts)
+- Fix: the screen stayed black and YouTube stayed open after the exploit. `autoload.js` now closes YouTube 2.5 s after `HyperHEN.elf` is sent, so HyperHEN shows its welcome screen without a manual close
+- If the payload could not be sent, YouTube is closed after 0.5 s instead, so the console returns to the home screen
+
 ## v1.3.2-l92 (HyperHEN bundled, direct load)
 - `HyperHEN.elf` (v1.1.1) is now part of the update package, so the console has no need for a copy on USB or in `/data`
 - `autoload.js` sends `HyperHEN.elf` straight to elfldr (127.0.0.1:9021). No `autoload.txt`, no unified autoloader ELF, no second stage

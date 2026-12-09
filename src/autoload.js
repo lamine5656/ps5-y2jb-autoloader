@@ -6,6 +6,9 @@ const HYPERHEN_NAME = "HyperHEN.elf";
 const ELFLDR_PORT = 9021;
 const LOADER_WAIT_TRIES = 200; // 200 x 25ms = up to 5s
 const CONNECT_RETRIES = 3;
+// Hold time before YouTube is closed: elfldr needs it to spawn HyperHEN.
+const KILL_DELAY_AFTER_SEND_MS = 2500;
+const KILL_DELAY_ON_FAIL_MS = 500;
 
 function sceNetHtons(hostshort) {
   return ((hostshort & 0xff) << 8) | ((hostshort >> 8) & 0xff);
@@ -191,4 +194,9 @@ async function start_autoload() {
   } else {
     await log("[-] Could not send " + HYPERHEN_NAME + " to elfldr");
   }
+
+  // HyperHEN runs in its own process but YouTube stays in front, so the screen
+  // stays black until the app closes. Close it now, as the old flow did.
+  // kill_youtube() sleeps first, so elfldr still has time to start the payload.
+  await kill_youtube(sent_ok ? KILL_DELAY_AFTER_SEND_MS : KILL_DELAY_ON_FAIL_MS);
 }
