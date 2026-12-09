@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.5-l92 (faster path, one more try)
+- The file path sent to elfldr is now tried twice: first the full path, then the same file with the path inside the YouTube sandbox. Some builds of elfldr see the sandbox as their root, so the full path fails there
+- That second try costs a few milliseconds. It keeps the instant close instead of falling back to the 2.5 s send of the whole ELF
+
 ## v1.3.4-l92 (no more black screen)
 - The black screen now ends at once. `autoload.js` sends only a file path to elfldr (about 70 bytes) and elfldr reads `HyperHEN.elf` itself. No 6.6 MB write from the app
 - YouTube closes the moment elfldr has spawned the payload (the connection closes at that exact point). The fixed 2.5 s wait is gone, so the console is back on the home screen with HyperHEN starting

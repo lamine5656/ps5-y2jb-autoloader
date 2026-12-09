@@ -198,6 +198,15 @@ async function send_elf_file(payload_path) {
   return false;
 }
 
+// elfldr may run with the YouTube sandbox as its root. In that case the same
+// file has a shorter path, starting at the mount point inside the sandbox.
+function uri_candidates(payload_path) {
+  const list = [payload_path];
+  const m = payload_path.match(/^\/mnt\/sandbox\/[^\/]+\//);
+  if (m) list.push(payload_path.slice(m[0].length - 1));
+  return list;
+}
+
 async function start_autoload() {
   const payload_path = find_hyperhen();
   if (!payload_path) {
@@ -206,10 +215,12 @@ async function start_autoload() {
     return;
   }
 
-  if (await load_via_uri(payload_path)) {
-    await log("[+] Loaded " + payload_path);
-    await kill_youtube(0); // payload spawned: leave the app at once
-    return;
+  for (const candidate of uri_candidates(payload_path)) {
+    if (await load_via_uri(candidate)) {
+      await log("[+] Loaded " + candidate);
+      await kill_youtube(0); // payload spawned: leave the app at once
+      return;
+    }
   }
 
   const sent = await send_elf_file(payload_path);
